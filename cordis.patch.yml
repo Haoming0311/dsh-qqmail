@@ -1,0 +1,5 @@
+- insert:
+    - id: qqmail
+      # 必须与 package.json 的 name 完全一致：DSH 的客户端模块扫描用 Loader 行名
+      # 去解析 package.json，并要求 name 相同，否则 dsh.client 不会登记进启动图。
+      name: '@hao0311/dsh-qqmail'

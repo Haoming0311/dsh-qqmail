@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Mailbox",
+    "description": "Conversations request mail from the plugin; the plugin parks each request and watches QQ Mail in the background, delivering matched mail back to its conversation (queued while the conversation is closed). Proactive delivery waits for confirmation in the Mailbox console. Includes list / grab / watch / pending / poll tools and a two-column console page."
+  }
+}

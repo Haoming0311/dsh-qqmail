@@ -1,0 +1,68 @@
+{
+  "name": "@hao0311/dsh-qqmail",
+  "version": "0.4.1",
+  "type": "module",
+  "license": "MIT",
+  "description": "Mailbox plugin for DSH covering QQ Mail (IMAP or browser) and Petal Mail (@petalmail.com, browser only): list recent mail, grab bodies to dated archives, and let conversations request mail with a Mailbox console that watches in the background and delivers matched mail back to its conversation (proactive delivery asks for confirmation first).",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Haoming0311/dsh-qqmail.git"
+  },
+  "homepage": "https://github.com/Haoming0311/dsh-qqmail#readme",
+  "bugs": {
+    "url": "https://github.com/Haoming0311/dsh-qqmail/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "qqmail",
+    "email",
+    "imap",
+    "kimi-webbridge",
+    "mailbox"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./imap": "./imap.js",
+    "./archive": "./archive.js",
+    "./watch": "./watch.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "imap.js",
+    "archive.js",
+    "watch.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "LICENSE",
+    "petal.js",
+    "bridge.js"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-chat"
+      ]
+    }
+  },
+  "engines": {
+    "dsh": ">=0.1.7-0"
+  },
+  "dependencies": {
+    "imapflow": "^2.12.2",
+    "mailparser": "^3.15.0"
+  }
+}
