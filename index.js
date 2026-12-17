@@ -14,7 +14,7 @@
 
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { openArchive, ymd } from './archive.js';
+import { openArchive, ymd, resolveArchiveDir } from './archive.js';
 import { bridgeCall as call, bridgeEval as evaluate, sleep } from './bridge.js';
 import { imapAvailable, imapGrab, imapList } from './imap.js';
 import { petalGrab, petalList } from './petal.js';
@@ -423,7 +423,7 @@ export async function grabMails({ folder, sinceHours, limit, dest, ids, backend,
   const n = normalizeLimit(limit, GRAB_DEFAULT_LIMIT);
   const useIds = Array.isArray(ids) ? ids.map(String).filter(Boolean).slice(0, MAX_LIMIT) : [];
   const acc = normalizeAccount(account);
-  const outDir = dest && String(dest).trim() ? String(dest).trim() : join(archiveRoot(), ymd(new Date()));
+  const outDir = await resolveArchiveDir(dest, archiveRoot());
   const petalIds = useIds.filter((id) => id.startsWith('petal:'));
   const qqIds = useIds.filter((id) => !id.startsWith('petal:'));
 
@@ -583,7 +583,7 @@ function buildGrabTool() {
         },
         dest: {
           type: 'string',
-          description: '存档目录绝对路径；默认 ~/.dsh/qqmail-archive/今天日期/',
+          description: '存档根目录（默认 ~/.dsh/qqmail-archive/，可用 DSH_QQMAIL_DIR 改）内的子目录；可写相对路径或根目录内的绝对路径，不允许 ..、根目录外路径或符号链接逃逸；省略则写当天日期子目录',
         },
         ids: {
           type: 'array',
@@ -704,7 +704,7 @@ function buildWatchTool(watcher) {
       render(_args, v) {
         const lines = [v.message];
         for (const w of v.watches ?? []) lines.push(`- ${watchLine(w)}`);
-        if (v.pendingCount) lines.push(`待确认投递：${v.pendingCount} 项（到「邮箱」控制台点允许/忽略；用户明确同意后也可用 qqmail_pending allow）`);
+        if (v.pendingCount) lines.push(`待确认投递：${v.pendingCount} 项（必须由用户在「邮箱」控制台点「允许」或「忽略」独立确认；模型不能代允许）`);
         return [{ type: 'text', text: lines.join('\n') }];
       },
     },
@@ -761,14 +761,14 @@ function buildPendingTool(watcher) {
   return {
     name: 'qqmail_pending',
     description:
-      '查看或结算「主动投递」的待确认邮件。allow 会把邮件投递到目标对话——' +
-      '只能在用户明确同意后调用；用户也可在「邮箱」控制台直接点允许/忽略，那条路径不需要你代劳。',
+      '查看或忽略「主动投递」的待确认邮件。是否允许投递只能由用户在「邮箱」控制台点「允许」独立确认，' +
+      '模型不能代用户允许，也不能把 allow 当作默认动作；你只能 list 提醒用户去控制台，或在不需要时 dismiss。',
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
-        action: { type: 'string', enum: ['list', 'allow', 'dismiss'], description: '默认 list' },
-        id: { type: 'string', description: 'allow / dismiss 时的待确认 id（形如 p-xxxxxxxx）' },
+        action: { type: 'string', enum: ['list', 'dismiss'], description: '默认 list；allow 已移除（只能由用户在控制台确认）' },
+        id: { type: 'string', description: 'dismiss 时的待确认 id（形如 p-xxxxxxxx）' },
         all: { type: 'boolean', description: 'list 时列出所有对话的待确认项' },
       },
     },
@@ -797,13 +797,20 @@ function buildPendingTool(watcher) {
     async execute(args, exec) {
       const action = String(args?.action ?? 'list');
       const sessionId = exec?.agent?.session?.id;
+      if (action === 'allow') {
+        return {
+          ok: false,
+          action,
+          message: '主动投递不能由模型代允许：请让用户在「邮箱」控制台点「允许」独立确认。',
+        };
+      }
       if (action === 'list') {
         const listed = await watcher.listState({ sessionId, all: Boolean(args?.all) });
         return {
           ok: true,
           action,
           message: listed.pending.length
-            ? `有 ${listed.pending.length} 项待确认投递${args?.all ? '' : '（本对话）'}；先向用户确认，再 allow。`
+            ? `有 ${listed.pending.length} 项待确认投递${args?.all ? '' : '（本对话）'}；请提醒用户在「邮箱」控制台点「允许」独立确认（模型不能代允许）。`
             : '当前没有待确认投递。',
           pending: listed.pending,
         };
@@ -813,10 +820,7 @@ function buildPendingTool(watcher) {
       return {
         ok: true,
         action,
-        message:
-          action === 'allow'
-            ? `已允许并投递 ${args.id}${result.subject ? `（${result.subject}）` : ''}；投递状态：${result.delivery ?? 'queued'}。`
-            : `已忽略待确认项 ${args.id}。`,
+        message: `已忽略待确认项 ${args.id}。`,
         result,
       };
     },
@@ -989,7 +993,7 @@ export function apply(ctx) {
               '## 邮箱（QQ 邮箱插件）',
               '- 插件接了两个邮箱：QQ 邮箱（guohaoming-2011@qq.com，走 IMAP）和花瓣邮箱（hao311@petalmail.com，只能走浏览器登录态）。qqmail_list / qqmail_grab 默认两个都查；只想看一个时传 account="qq" 或 account="petal"（花瓣邮箱的 mailid 形如 petal:123）。',
               '- 用户让你「盯/等/收到某类邮件」时，用 qqmail_watch action=add 登记（发件人/主题关键词/类型），不要只靠一轮 qqmail_list。命中的邮件会作为宿主事件送进本对话。',
-              '- 主动投递（proactive=true）先在「邮箱」控制台挂起，用户点「允许」才投递；只有用户在本对话里明确同意时，你才可以调用 qqmail_pending action=allow 代用户确认。',
+              '- 主动投递（proactive=true）先在「邮箱」控制台挂起，只有用户本人在「邮箱」控制台点「允许」才会投递；模型不能代用户允许（qqmail_pending 不再提供 allow）。',
               '- 用户要看最近邮件用 qqmail_list；要看正文用 qqmail_grab。控制台页面在左侧导航「邮箱」，两栏分别看已收到和等待中的索要。',
             ].join('\n'),
           }),

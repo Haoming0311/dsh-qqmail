@@ -18,7 +18,7 @@ import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openArchive, pad2, ymd } from './archive.js';
+import { openArchive, pad2, ymd, resolveArchiveDir } from './archive.js';
 
 export const IMAP_ID_PREFIX = 'uid:';
 const MODULE_DIR = fileURLToPath(new URL('.', import.meta.url));
@@ -245,7 +245,7 @@ export async function imapGrab({ folder = 'inbox', sinceHours = 24, limit = 60, 
         return { dest: '', indexPath: '', considered: 0, grabbed: 0, skipped: 0, failed: 0, truncated: false, files: [], subjects: [], failures: [] };
       }
 
-      const outDir = dest && String(dest).trim() ? String(dest).trim() : join(archiveRoot(), ymd(new Date()));
+      const outDir = await resolveArchiveDir(dest, archiveRoot());
       const archive = await openArchive(outDir);
 
       const grabbed = [];

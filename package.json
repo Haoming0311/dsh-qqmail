@@ -1,6 +1,6 @@
 {
   "name": "@hao0311/dsh-qqmail",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "type": "module",
   "license": "MIT",
   "description": "Mailbox plugin for DSH covering QQ Mail (IMAP or browser) and Petal Mail (@petalmail.com, browser only): list recent mail, grab bodies to dated archives, and let conversations request mail with a Mailbox console that watches in the background and delivers matched mail back to its conversation (proactive delivery asks for confirmation first).",
@@ -42,6 +42,7 @@
     "icon.svg",
     "README.md",
     "LICENSE",
+    "CHANGELOG.md",
     "petal.js",
     "bridge.js"
   ],

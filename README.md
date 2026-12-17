@@ -50,13 +50,14 @@ QQ 邮箱有两条后端可选：
 | 工具 | 作用 |
 |---|---|
 | `qqmail_watch` | 对话登记索要：`action=add` + `senders` / `subjects` / `types` 过滤条件；`list` / `remove` / `pause` / `resume` 管理。`proactive=true` 表示命中后只在控制台挂起等确认。 |
-| `qqmail_pending` | 查看待确认投递；用户明确同意后可 `allow`，或 `dismiss`。 |
+| `qqmail_pending` | 查看待确认投递，或 `dismiss`；**不提供 `allow`**——是否投递只由用户在「邮箱」控制台点「允许」独立确认。 |
 | `qqmail_poll` | 立即检查一次新邮件（平时后台每 `pollMinutes` 分钟自动检查）。 |
 
 行为约定：
 
 - 普通索要命中后，插件抓正文归档，并以宿主事件把摘要 + 归档路径送进索要它的对话；对话没在运行就排队，等它下次打开再送。
-- **主动投递**（`proactive=true`）命中后不直接投递，只在控制台生成「待确认」；用户点「允许」才送出——不打扰对话。
+- **主动投递**（`proactive=true`）命中后不直接投递，只在控制台生成「待确认」；必须由用户在「邮箱」控制台点「允许」才送出，模型无法通过工具代确认。
+- **写入目录受限**：归档只能写到归档根目录（默认 `~/.dsh/qqmail-archive/`，可用 `DSH_QQMAIL_DIR` 改）内的目录；`dest` 只接受根内绝对路径或相对子路径，拒绝 `..`、根外路径和符号链接逃逸。导出的 `.html` 会移除脚本 / 表单 / iframe / 对象等活动内容与事件属性，并附带禁止脚本、对象、框架和表单提交的 CSP。
 - 后台轮询默认只走 IMAP（浏览器后端读信会标已读）；手动「立即检查」才允许走浏览器后端。
 - **后台轮询默认只查 QQ 邮箱（`watchAccount: 'qq'`）**，不会为了花瓣邮箱去开浏览器；花瓣邮箱只在显式调用 `qqmail_list` / `qqmail_grab` 且 `account` 选到它时才访问。
 - 规则分类完全本地做，不调用模型、不上传邮件。
@@ -118,9 +119,9 @@ Dependencies `imapflow` and `mailparser` are only used by the IMAP backend; the 
 
 `action=list` 查看本对话（`all:true` 看全部）的索要、待确认数量与排队数；`remove` / `pause` / `resume` 用 `id` 管理。
 
-### `qqmail_pending` — 确认主动投递
+### `qqmail_pending` — 查看待确认投递（模型不能代允许）
 
-`action=list` 查看待确认项；`allow` / `dismiss` 用 `id` 结算。**只有用户明确同意后才能 `allow`**（用户也可以直接在控制台点）。
+`action=list` 查看待确认项；`dismiss` 用 `id` 忽略。**没有 `allow` 动作**：模型调用 `allow` 会被拒绝并提示让用户到「邮箱」控制台点「允许」——主动投递的允许只能来自用户独立操作。
 
 ### `qqmail_poll` — 立即检查一次
 
@@ -133,14 +134,14 @@ Dependencies `imapflow` and `mailparser` are only used by the IMAP backend; the 
 | `folder` | `inbox` | 同上 |
 | `sinceHours` | `24` | 抓最近 N 小时；与 `ids` 二选一 |
 | `limit` | `60` | 最多抓多少封（上限 100） |
-| `dest` | `~/.dsh/qqmail-archive/今天日期/` | 存档目录绝对路径覆盖 |
+| `dest` | `~/.dsh/qqmail-archive/今天日期/` | 归档根目录内的子目录（相对路径或根内绝对路径）；禁止 `..`、根外路径与符号链接逃逸 |
 | `ids` | — | 指定 `mailid` 列表直接抓取，忽略时间过滤 |
 | `backend` | `auto` | 同上；mailid 格式跟后端绑定，跨后端不通用 |
 | `account` | `all` | `all` / `qq` / `petal`；给了 `ids` 时按 `petal:` 前缀自动分流 |
 
 每封邮件生成：
 
-- `<编号>_<日期时间>_<发件人>__<标题>.html` — 可直接双击打开，头部带元信息
+- `<编号>_<日期时间>_<发件人>__<标题>.html` — 可直接双击打开，头部带元信息；邮件正文经过活动内容净化，并有 CSP 防脚本/表单/框架执行
 - `raw/<同名>.json` — 后端原始数据（浏览器后端是 readmail 接口 JSON；IMAP 后端是 envelope/flags/正文/附件清单）
 - `index.md` — 追加式索引表
 - `manifest.json` — mailid → 文件名，**已抓过的自动跳过**，重复执行不会产生重复文件

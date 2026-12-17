@@ -13,7 +13,7 @@
 
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { openArchive, pad2, ymd } from './archive.js';
+import { openArchive, pad2, ymd, resolveArchiveDir } from './archive.js';
 import { bridgeCall, bridgeEval, sleep } from './bridge.js';
 
 const PETAL_HOST_TEST = /petalmail\.com/i;
@@ -268,7 +268,7 @@ export async function petalGrab({ folder = 'inbox', sinceHours = 24, limit = 60,
     }
     if (!targets.length) return empty;
 
-    const outDir = dest && String(dest).trim() ? String(dest).trim() : archiveDir(ymd(new Date()));
+    const outDir = await resolveArchiveDir(dest, archiveRoot());
     const archive = await openArchive(outDir);
     const grabbed = [];
     const skipped = [];
@@ -329,13 +329,17 @@ export async function petalGrab({ folder = 'inbox', sinceHours = 24, limit = 60,
   });
 }
 
-function archiveDir(day) {
-  const root =
+function archiveRoot() {
+  return (
     process.env.DSH_QQMAIL_DIR && process.env.DSH_QQMAIL_DIR.trim()
       ? process.env.DSH_QQMAIL_DIR.trim()
       : join(
           process.env.DSH_HOME && process.env.DSH_HOME.trim() ? process.env.DSH_HOME.trim() : join(homedir(), '.dsh'),
           'qqmail-archive',
-        );
-  return join(root, day);
+        )
+  );
+}
+
+function archiveDir(day) {
+  return join(archiveRoot(), day);
 }
