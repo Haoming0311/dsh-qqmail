@@ -1,5 +1,13 @@
 # 更新记录
 
+## 0.4.3 (2026-12-17)
+
+- 按 dshopen.org 收录审核建议，严格校验浏览器后端的邮箱页面与接口域名：
+  - 新增 `origins.js` 域名白名单：只允许 HTTPS 的 `wx.mail.qq.com` / `mail.qq.com` 页面与 `www.petalmail.com` / `petalmail.com` 页面；花瓣接口只允许 `https://mailserver-*.mail.petalmail.com`（默认 `mailserver-drcn.mail.petalmail.com`）。
+  - 选择标签页时按 `URL.hostname` 精确匹配，不再用字符串包含或宽泛后缀匹配；附着后每次执行页面脚本前再次校验当前 `location.hostname`，不在白名单立即拒绝执行。
+  - 花瓣接口从 performance 资源里取样本地址时也校验必须为 HTTPS 且 hostname 合法，响应后核对 `base` / `finalUrl`；不是白名单域名就拒绝读取。
+  - `test/run.mjs` 增加仿冒域名、非 HTTPS 与 URL 注入的回归断言。
+
 ## 0.4.2 (2026-12-17)
 
 - 修复 dshopen.org 审核提出的主动投递确认与归档安全问题：

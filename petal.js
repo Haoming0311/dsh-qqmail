@@ -15,8 +15,15 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { openArchive, pad2, ymd, resolveArchiveDir } from './archive.js';
 import { bridgeCall, bridgeEval, sleep } from './bridge.js';
+import {
+  PETAL_API_DEFAULT_ORIGIN,
+  PETAL_API_HOST_RE,
+  PETAL_PAGE_HOSTS,
+  isPetalApiUrl,
+  isPetalPageHost,
+  isPetalPageUrl,
+} from './origins.js';
 
-const PETAL_HOST_TEST = /petalmail\.com/i;
 const PETAL_ORIGIN = 'https://www.petalmail.com/';
 const FOLDER_LABEL = { inbox: '收件箱（花瓣邮箱）', ads: '广告邮件' };
 
@@ -26,13 +33,23 @@ const FOLDER_LABEL = { inbox: '收件箱（花瓣邮箱）', ads: '广告邮件'
  */
 async function ensurePetalTab(signal) {
   const tabs = await bridgeCall('list_browser_tabs', {}, signal);
-  const hit = (tabs.tabs ?? []).find((t) => typeof t.url === 'string' && PETAL_HOST_TEST.test(t.url));
+  // 只附着 HTTPS 且 hostname 精确属于花瓣邮箱白名单的标签页。
+  const hit = (tabs.tabs ?? []).find((t) => isPetalPageUrl(t.url));
   if (hit) {
     await bridgeCall('attach_tab', { tabId: hit.tabId }, signal);
     return { tab: hit, opened: false };
   }
   const nav = await bridgeCall('navigate', { url: PETAL_ORIGIN, newTab: true, group_title: '花瓣邮箱' }, signal);
   return { tab: { tabId: nav.tabId, url: nav.url }, opened: true };
+}
+
+/** 只在确认当前标签页 hostname 属于花瓣邮箱白名单后，才在页面里执行脚本。 */
+async function evaluatePetal(code, signal) {
+  const host = String((await bridgeEval('location.hostname', signal)) ?? '').toLowerCase();
+  if (!isPetalPageHost(host)) {
+    throw new Error(`qqmail: 当前标签页域名 ${host || '未知'} 不是花瓣邮箱页面（只允许 ${PETAL_PAGE_HOSTS.join(' / ')}），已拒绝执行页面脚本`);
+  }
+  return bridgeEval(code, signal);
 }
 
 /**
@@ -61,16 +78,18 @@ async function ensurePetalReady(signal) {
 async function waitPetalReady(signal) {
   const deadline = Date.now() + 30000;
   let lastHref = '';
+  let lastError = '';
   while (Date.now() < deadline) {
     if (signal?.aborted) throw new Error('qqmail: 已取消');
     let info = null;
     try {
-      info = await bridgeEval(
+      info = await evaluatePetal(
         "(() => ({ href: location.href, login: !!document.querySelector('input[type=password]'), " +
           "addr: sessionStorage.getItem('mailAddr') || '', tok: !!sessionStorage.getItem('CSRF-TOKEN') }))()",
         signal,
       );
-    } catch {
+    } catch (error) {
+      lastError = String(error?.message ?? error);
       /* 页面还在跳转 */
     }
     if (info && typeof info === 'object') {
@@ -85,7 +104,7 @@ async function waitPetalReady(signal) {
     await sleep(800, signal);
   }
   throw new Error(
-    `qqmail: 花瓣邮箱页面未就绪（${lastHref || '无页面'}）。请用装了 kimi-webbridge 扩展的浏览器打开并登录 www.petalmail.com 后重试`,
+    `qqmail: 花瓣邮箱页面未就绪（${lastHref || '无页面'}${lastError ? `；${lastError}` : ''}）。请用装了 kimi-webbridge 扩展的浏览器打开并登录 www.petalmail.com 后重试`,
   );
 }
 
@@ -95,9 +114,19 @@ async function waitPetalReady(signal) {
  */
 async function petalApi(path, payload, signal) {
   const code = `(async () => {
-    const sample = performance.getEntriesByType('resource').map((e) => e.name)
-      .find((u) => u.includes('/v1/mail/') && u.includes('clientid='));
-    const base = sample ? (new URL(sample)).origin + '/' : 'https://mailserver-drcn.mail.petalmail.com/';
+    const allowedPages = ${JSON.stringify(PETAL_PAGE_HOSTS)};
+    if (!allowedPages.includes(String(location.hostname || '').toLowerCase())) {
+      return JSON.stringify({ error: 'blocked-page-host', host: location.hostname });
+    }
+    const apiHostRe = /${PETAL_API_HOST_RE.source}/i;
+    const pick = (u) => {
+      try {
+        const x = new URL(u);
+        return x.protocol === 'https:' && apiHostRe.test(x.hostname.toLowerCase()) && x.pathname.includes('/v1/mail/') && x.search.includes('clientid=') ? x : null;
+      } catch { return null; }
+    };
+    const sample = performance.getEntriesByType('resource').map((e) => e.name).map(pick).find(Boolean);
+    const base = sample ? sample.origin + '/' : ${JSON.stringify(PETAL_API_DEFAULT_ORIGIN)};
     const qs = sample ? (new URL(sample)).search.replace(/^\\?/, '') : 'version=200300';
     const tok = sessionStorage.getItem('CSRF-TOKEN') || '';
     const res = await fetch(base + ${JSON.stringify(path)} + '?' + qs, {
@@ -106,14 +135,20 @@ async function petalApi(path, payload, signal) {
       headers: { 'content-type': 'application/json', 'csrf-token': tok },
       body: ${JSON.stringify(JSON.stringify(payload))},
     });
-    return JSON.stringify({ status: res.status, body: await res.text() });
+    return JSON.stringify({ status: res.status, body: await res.text(), base, finalUrl: res.url || '' });
   })()`;
-  const raw = await bridgeEval(code, signal);
+  const raw = await evaluatePetal(code, signal);
   let env;
   try {
     env = JSON.parse(String(raw));
   } catch {
     throw new Error(`qqmail: 花瓣邮箱接口返回异常（${String(raw).slice(0, 120)}）`);
+  }
+  if (env?.error === 'blocked-page-host') {
+    throw new Error(`qqmail: 花瓣邮箱页面域名 ${env.host || '未知'} 不在允许列表（${PETAL_PAGE_HOSTS.join(' / ')}），已拒绝请求接口`);
+  }
+  if (!isPetalApiUrl(env?.base) || (env.finalUrl && !isPetalApiUrl(env.finalUrl))) {
+    throw new Error(`qqmail: 花瓣邮箱接口地址不在允许的 HTTPS 域名内（${String(env?.base || '')} → ${String(env?.finalUrl || '')}），已拒绝读取响应`);
   }
   if (!env || env.status !== 200) {
     throw new Error(`qqmail: 花瓣邮箱接口 HTTP ${env?.status ?? '?'}（${String(env?.body ?? '').slice(0, 160)}）`);

@@ -19,8 +19,8 @@ import { bridgeCall as call, bridgeEval as evaluate, sleep } from './bridge.js';
 import { imapAvailable, imapGrab, imapList } from './imap.js';
 import { petalGrab, petalList } from './petal.js';
 import { MAIL_TYPES, createWatcher } from './watch.js';
+import { isQqMailHost, isQqMailUrl, QQ_MAIL_HOSTS } from './origins.js';
 
-const MAIL_HOST = 'wx.mail.qq.com';
 const DEFAULT_SINCE_HOURS = 24;
 const LIST_DEFAULT_LIMIT = 30;
 const GRAB_DEFAULT_LIMIT = 60;
@@ -44,7 +44,8 @@ function archiveRoot() {
 /** 找到已打开的 QQ 邮箱标签页并附着；没有就新开一个（不抢用户前台）。 */
 async function ensureMailTab(signal) {
   const tabs = await call('list_browser_tabs', {}, signal);
-  const hit = (tabs.tabs ?? []).find((t) => typeof t.url === 'string' && t.url.includes(MAIL_HOST));
+  // 只附着 HTTPS 且 hostname 精确为 QQ 邮箱域名的标签页（拒绝 URL 里带域名的第三方页面）。
+  const hit = (tabs.tabs ?? []).find((t) => isQqMailUrl(t.url));
   if (hit) {
     await call('attach_tab', { tabId: hit.tabId }, signal);
     return hit;
@@ -53,33 +54,44 @@ async function ensureMailTab(signal) {
   return { tabId: nav.tabId, url: nav.url };
 }
 
+/** 只在确认当前标签页 hostname 属于 QQ 邮箱白名单后，才在页面里执行脚本。 */
+async function evaluateMail(code, signal) {
+  const host = String((await evaluate('location.hostname', signal)) ?? '').toLowerCase();
+  if (!isQqMailHost(host)) {
+    throw new Error(`qqmail: 当前标签页域名 ${host || '未知'} 不是 QQ 邮箱页面（只允许 ${QQ_MAIL_HOSTS.join(' / ')}），已拒绝执行页面脚本`);
+  }
+  return evaluate(code, signal);
+}
+
 /** 等邮箱页面重定向完成且邮件列表渲染出来。 */
 async function waitListReady(signal) {
   const deadline = Date.now() + 30000;
   let lastHref = '';
+  let lastError = '';
   while (Date.now() < deadline) {
     if (signal?.aborted) throw new Error('qqmail: 已取消');
     try {
-      const href = await evaluate('location.href', signal);
+      const href = await evaluateMail('location.href', signal);
       if (typeof href === 'string') lastHref = href;
-      const n = Number(await evaluate('document.querySelectorAll(".mail-list-page-item").length', signal));
+      const n = Number(await evaluateMail('document.querySelectorAll(".mail-list-page-item").length', signal));
       if (Number.isFinite(n) && n > 0) return;
-    } catch {
+    } catch (error) {
+      lastError = String(error?.message ?? error);
       /* 页面还在跳转，继续等 */
     }
     await sleep(500, signal);
   }
   throw new Error(
-    `qqmail: QQ邮箱页面未就绪（${lastHref || '无页面'}）。请确认 Edge 已打开并登录 mail.qq.com，且 kimi-webbridge 扩展已连接。`,
+    `qqmail: QQ邮箱页面未就绪（${lastHref || '无页面'}${lastError ? `；${lastError}` : ''}）。请确认 Edge 已打开并登录 mail.qq.com，且 kimi-webbridge 扩展已连接。`,
   );
 }
 
 /** 切到目标文件夹（inbox / ads）并等列表就绪。 */
 async function ensureFolder(folder, signal) {
   const want = FOLDER_HASH[folder] ?? FOLDER_HASH.inbox;
-  const href = String((await evaluate('location.href', signal)) ?? '');
+  const href = String((await evaluateMail('location.href', signal)) ?? '');
   if (!href.includes(want)) {
-    await evaluate(`location.hash = '${want}'`, signal);
+    await evaluateMail(`location.hash = '${want}'`, signal);
     await sleep(1500, signal);
     await waitListReady(signal);
   }
@@ -87,7 +99,7 @@ async function ensureFolder(folder, signal) {
 
 /** 读当前页面的 sid（readmail 接口需要）。 */
 async function resolveSid(signal) {
-  const href = String((await evaluate('location.href', signal)) ?? '');
+  const href = String((await evaluateMail('location.href', signal)) ?? '');
   const m = /[?&]sid=([^&#]+)/.exec(href);
   if (!m) throw new Error(`qqmail: 页面 URL 里没有 sid（${href || '无页面'}），请确认已登录 QQ 邮箱`);
   return decodeURIComponent(m[1]);
@@ -162,7 +174,7 @@ async function collectRows({ limit, cutoffMs }, signal) {
   sc.scrollTop = 0;
   return JSON.stringify({ rows: out.slice(0, limit), complete });
 })()`;
-  const raw = await evaluate(code, signal);
+  const raw = await evaluateMail(code, signal);
   const parsed = JSON.parse(String(raw));
   if (parsed && parsed.error === 'no-scroll-container') {
     throw new Error('qqmail: 找不到邮件列表的滚动容器（页面可能还没加载好），请重试');
@@ -178,7 +190,7 @@ async function fetchMailText(mailid, sid, signal) {
     '(async () => { const r = await fetch("/read/readmail",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},' +
     `body:"mailid=${encodeURIComponent(mailid)}&func=1&language=zh&r=${rnum}&sid=${encodeURIComponent(sid)}"` +
     '}); return await r.text(); })()';
-  return String(await evaluate(code, signal));
+  return String(await evaluateMail(code, signal));
 }
 
 /** readmail 响应 → { item }；兼容 body.item 与 body.body.item 两种包法。 */

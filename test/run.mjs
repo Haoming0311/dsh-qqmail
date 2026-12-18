@@ -8,6 +8,7 @@ import { mkdtempSync, mkdirSync, realpathSync, symlinkSync, writeFileSync, readF
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { sanitizeMailHtml, resolveArchiveDir, openArchive, ymd } from '../archive.js'
+import { isPetalApiUrl, isPetalPageUrl, isQqMailUrl } from '../origins.js'
 
 let passed = 0
 const ok = (name) => { passed += 1; console.log('ok  -', name) }
@@ -92,5 +93,24 @@ if (linkMade) {
   console.log('skip - symlink creation not permitted on this platform')
 }
 ok('resolveArchiveDir allows only paths inside the archive root')
+
+// 4) 浏览器后端的页面与接口域名严格白名单
+assert.equal(isQqMailUrl('https://wx.mail.qq.com/cgi-bin/readtemplate?sid=abc'), true)
+assert.equal(isQqMailUrl('https://mail.qq.com/'), true)
+assert.equal(isQqMailUrl('https://wx.mail.qq.com.evil.example/'), false)
+assert.equal(isQqMailUrl('https://evil.example/?next=https://wx.mail.qq.com'), false)
+assert.equal(isQqMailUrl('http://wx.mail.qq.com/'), false)
+assert.equal(isPetalPageUrl('https://www.petalmail.com/mail'), true)
+assert.equal(isPetalPageUrl('https://petalmail.com/'), true)
+assert.equal(isPetalPageUrl('https://www.petalmail.com.evil.example/'), false)
+assert.equal(isPetalPageUrl('https://evil.example/?petalmail.com'), false)
+assert.equal(isPetalPageUrl('https://www.petalmail.com@evil.example/'), false)
+assert.equal(isPetalPageUrl('https://notpetalmail.com/'), false)
+assert.equal(isPetalApiUrl('https://mailserver-drcn.mail.petalmail.com/v1/mail/queryMailList'), true)
+assert.equal(isPetalApiUrl('https://mailserver-drcn.mail.petalmail.com.evil.example/'), false)
+assert.equal(isPetalApiUrl('http://mailserver-drcn.mail.petalmail.com/'), false)
+assert.equal(isPetalApiUrl('https://evil.example/?mailserver-drcn.mail.petalmail.com'), false)
+assert.equal(isPetalApiUrl('https://evil.mail.petalmail.com/'), false)
+ok('browser page/API URL allowlists reject lookalike and non-HTTPS origins')
 
 console.log(`\nALL PASS (${passed})`)
