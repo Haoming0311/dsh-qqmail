@@ -1,5 +1,11 @@
 # dsh-qqmail
 
+[![npm version](https://img.shields.io/npm/v/@hao0311/dsh-qqmail)](https://www.npmjs.com/package/@hao0311/dsh-qqmail)
+[![npm downloads](https://img.shields.io/npm/dm/@hao0311/dsh-qqmail)](https://www.npmjs.com/package/@hao0311/dsh-qqmail)
+[![license](https://img.shields.io/npm/l/@hao0311/dsh-qqmail)](https://github.com/Haoming0311/dsh-qqmail/blob/main/LICENSE)
+[![GitHub stars](https://img.shields.io/github/stars/Haoming0311/dsh-qqmail)](https://github.com/Haoming0311/dsh-qqmail)
+[![dsh plugin](https://img.shields.io/badge/dsh-plugin-4B32C3)](https://awesome-dsh-plugin.com/p/Haoming0311/dsh-qqmail/)
+
 邮箱抓取插件：给 DSH 提供两个模型工具（`qqmail_list` / `qqmail_grab`），把邮件正文抓取归档到本地。默认同时接两个账号：**QQ 邮箱**（IMAP 或浏览器后端）和**花瓣邮箱**（`@petalmail.com`，只能走浏览器后端）。
 
 QQ 邮箱有两条后端可选：
@@ -179,6 +185,16 @@ Dependencies `imapflow` and `mailparser` are only used by the IMAP backend; the 
 
 ## 安装
 
-DSH → Plugins → Add plugin，选择本目录；或由 agent 调 `plugin_manager install_bundle`。
+从 npm 安装（推荐）：
+
+```sh
+dsh plugin --profile web add @hao0311/dsh-qqmail
+```
+
+从源码目录安装：DSH → Plugins → Add plugin，选择本目录；或由 agent 调 `plugin_manager install_bundle`。
 
 > 0.3 新增了浏览器端 bundle（`dsh.client`）。从 0.2 升级后需要**重启一次 DSH**：客户端模块清单在启动时登记，热重载只会更新 Host 半，左侧「邮箱」入口要重启后才会出现。
+
+## 反馈与 Star
+
+邮件归档、筛选或投递没按预期工作，欢迎到 [Issues](https://github.com/Haoming0311/dsh-qqmail/issues) 反馈（贴报错前请先删掉邮箱地址和邮件正文）；如果它帮你省下了翻收件箱的时间，点个 [⭐ Star](https://github.com/Haoming0311/dsh-qqmail) 让更多人看到它。
