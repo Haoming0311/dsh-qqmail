@@ -17,6 +17,21 @@ QQ 邮箱有两条后端可选：
 
 两个账号的取舍用工具参数 `account`：`all`（默认，两个都查）/ `qq` / `petal`。
 
+## English overview
+
+QQ Mail and Petal Mail plugin for DeepSeek Harness: list recent mail, grab message bodies into dated HTML archives (without marking IMAP mail as read), and register background mail watches with a pending-item approval card in the Mailbox console. QQ Mail can use direct IMAP; Petal Mail uses the local browser session via kimi-webbridge.
+
+Install: `dsh plugin add dsh-qqmail`.
+
+## Catalog permission scan explained
+
+Catalog scan flags "write files / read files / network access / environment variables": `archive.js` writes mail archives under `DSH_QQMAIL_DIR`; `imap.js` reads IMAP settings from `DSH_QQMAIL_IMAP_*` env or local config; `bridge.js` only POSTs to the local kimi-webbridge daemon (`127.0.0.1:10086` by default); `client.js` only fetches same-origin `/api/qqmail/*`.
+
+## 目录权限扫描说明
+
+目录静态扫描标出「写文件 / 读文件 / 网络访问 / 环境变量」：`archive.js` 把邮件正文归档到 `DSH_QQMAIL_DIR`；`imap.js` 从 `DSH_QQMAIL_IMAP_*` 环境变量或本机配置读 IMAP 账号；`bridge.js` 只 POST 到本机 kimi-webbridge daemon（默认 `127.0.0.1:10086`）；`client.js` 只 `fetch` 同源 `/api/qqmail/*`。
+
+
 ## 你可能正卡在这几件事上
 
 - 十几封同主题邮件到了，只能在网页邮箱里一封封点开、复制正文，再切回对话贴进去归档；光等页面加载就拖掉大半天。

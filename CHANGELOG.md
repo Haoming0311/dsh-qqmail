@@ -1,5 +1,11 @@
 # 更新记录
 
+
+## 0.4.4 (2026-12-29)
+
+- 补齐插件目录展示资产：`assets/icon.png`、`screenshots.json`、`screenshots/01-dsh-qqmail.png`，并提供版本名与稳定名发布 tarball 供 dsh-market 更新检查。
+- README 增补目录权限扫描说明与英文概览。
+
 ## 0.4.3 (2026-12-17)
 
 - 按 dshopen.org 收录审核建议，严格校验浏览器后端的邮箱页面与接口域名：
